@@ -85,7 +85,7 @@ crypto-inventory scan examples/demo-app --format table
 Example output:
 
 ```text
-crypto-inventory 0.2.1 | 3 files | 6 findings | 1 quantum-relevant
+crypto-inventory 0.2.2 | 3 files | 6 findings | 1 quantum-relevant
 SEVERITY  RULE                    LOCATION                  SUBJECT
 --------- ----------------------- ------------------------- -------------------------
 high      CRYPTO-ALG-SHA1        src/auth.py:1    SHA-1

@@ -1,0 +1,3 @@
+/target/
+*.log
+.crypto-inventory-baseline.json

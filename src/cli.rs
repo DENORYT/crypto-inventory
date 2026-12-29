@@ -1,5 +1,8 @@
+use chrono::Utc;
 use clap::{Parser, Subcommand, ValueEnum};
-use crypto_inventory::{explain, rules, Baseline, Report, ReportFormat, Severity};
+use crypto_inventory::{
+    explain, rules, Baseline, Governance, PolicyDocument, Report, ReportFormat, Severity,
+};
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
@@ -32,6 +35,9 @@ enum Command {
         /// Ignore findings already present in this baseline.
         #[arg(long)]
         baseline: Option<PathBuf>,
+        /// Apply a versioned TOML governance policy.
+        #[arg(long)]
+        policy: Option<PathBuf>,
         /// Skip files larger than this many bytes.
         #[arg(long, default_value_t = 5_242_880)]
         max_file_size: u64,
@@ -45,6 +51,11 @@ enum Command {
     Baseline {
         #[command(subcommand)]
         command: BaselineCommand,
+    },
+    /// Validate a company governance policy without scanning source code.
+    Policy {
+        #[command(subcommand)]
+        command: PolicyCommand,
     },
 }
 
@@ -65,6 +76,12 @@ enum BaselineCommand {
         #[arg(long, default_value_t = 5_242_880)]
         max_file_size: u64,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum PolicyCommand {
+    /// Parse and validate a policy file and its rule references.
+    Validate { path: PathBuf },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -93,6 +110,7 @@ pub fn run() -> Result<i32, Box<dyn Error>> {
             output,
             fail_on,
             baseline,
+            policy,
             max_file_size,
         } => run_scan(
             path,
@@ -100,10 +118,12 @@ pub fn run() -> Result<i32, Box<dyn Error>> {
             output,
             fail_on,
             baseline,
+            policy,
             max_file_size,
         ),
         Command::Rules { command } => run_rules(command),
         Command::Baseline { command } => run_baseline(command),
+        Command::Policy { command } => run_policy(command),
     }
 }
 
@@ -113,9 +133,10 @@ fn run_scan(
     output: Option<PathBuf>,
     fail_on: String,
     baseline: Option<PathBuf>,
+    policy_path: Option<PathBuf>,
     max_file_size: u64,
 ) -> Result<i32, Box<dyn Error>> {
-    let threshold = Severity::from_str(&fail_on)?;
+    let mut threshold = Severity::from_str(&fail_on)?;
     let scan = crypto_inventory::scan_path(&path, max_file_size)?;
     let mut report = Report::from_findings(
         &path.display().to_string(),
@@ -128,6 +149,31 @@ fn run_scan(
         let baseline = Baseline::load(&baseline_path)?;
         let filtered = baseline.filter_new(&report.findings);
         report.set_findings(filtered);
+    }
+
+    if let Some(policy_path) = policy_path {
+        let document = PolicyDocument::load(&policy_path)?;
+        let today = Utc::now().format("%Y-%m-%d").to_string();
+        let evaluation = document.policy.apply(&mut report.findings, &today)?;
+        if let Some(policy_threshold) = document.policy.fail_on {
+            threshold = policy_threshold;
+        }
+        let blocking_findings = report
+            .findings
+            .iter()
+            .filter(|finding| finding.blocks(threshold))
+            .count();
+        report.governance = Governance {
+            status: "enforced".to_string(),
+            policy_file: Some(document.path),
+            policy_sha256: Some(document.sha256),
+            owner: evaluation.owner,
+            service: evaluation.service,
+            violations: blocking_findings,
+            exceptions: evaluation.exceptions,
+            ignored: evaluation.ignored,
+            excluded: evaluation.excluded,
+        };
     }
 
     let rendered = report.render(format)?;
@@ -143,7 +189,7 @@ fn run_scan(
     if report
         .findings
         .iter()
-        .any(|finding| finding.severity.meets(threshold))
+        .any(|finding| finding.blocks(threshold))
     {
         return Ok(1);
     }
@@ -195,6 +241,25 @@ fn run_baseline(command: BaselineCommand) -> Result<i32, Box<dyn Error>> {
             );
             if scan.incomplete {
                 return Ok(2);
+            }
+        }
+    }
+    Ok(0)
+}
+
+fn run_policy(command: PolicyCommand) -> Result<i32, Box<dyn Error>> {
+    match command {
+        PolicyCommand::Validate { path } => {
+            let document = PolicyDocument::load(&path)?;
+            println!(
+                "Policy valid: {} (sha256: {})",
+                document.path, document.sha256
+            );
+            if let Some(owner) = document.policy.owner {
+                println!("Owner: {owner}");
+            }
+            if let Some(service) = document.policy.service {
+                println!("Service: {service}");
             }
         }
     }

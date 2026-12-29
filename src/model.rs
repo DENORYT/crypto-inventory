@@ -79,13 +79,31 @@ pub struct Finding {
     pub message: String,
     pub remediation: String,
     pub quantum_relevance: bool,
+    pub asset_type: String,
+    pub crypto_role: String,
+    pub migration_signal: String,
+    pub fingerprint: String,
+    pub policy_status: String,
+    pub exception_id: Option<String>,
 }
 
 impl Finding {
     pub fn baseline_key(&self) -> String {
-        let input = format!("{}|{}|{}", self.rule_id, self.path, self.subject);
+        format!("{}:{}", self.rule_id, self.fingerprint)
+    }
+
+    pub fn blocks(&self, threshold: Severity) -> bool {
+        match self.policy_status.as_str() {
+            "ignored" | "excluded" | "excepted" => false,
+            "denied" => true,
+            _ => self.severity.meets(threshold),
+        }
+    }
+
+    pub fn fingerprint_for(rule_id: &str, path: &str, subject: &str, evidence: &str) -> String {
+        let input = format!("{}|{}|{}|{}", rule_id, path, subject, evidence);
         let digest = Sha256::digest(input.as_bytes());
-        format!("{}:{}", self.rule_id, hex_digest(&digest))
+        hex_digest(&digest)
     }
 }
 

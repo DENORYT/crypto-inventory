@@ -20,6 +20,35 @@ pub struct ReportSummary {
     pub quantum_relevant: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Governance {
+    pub status: String,
+    pub policy_file: Option<String>,
+    pub policy_sha256: Option<String>,
+    pub owner: Option<String>,
+    pub service: Option<String>,
+    pub violations: usize,
+    pub exceptions: usize,
+    pub ignored: usize,
+    pub excluded: usize,
+}
+
+impl Default for Governance {
+    fn default() -> Self {
+        Self {
+            status: "unmanaged".to_string(),
+            policy_file: None,
+            policy_sha256: None,
+            owner: None,
+            service: None,
+            violations: 0,
+            exceptions: 0,
+            ignored: 0,
+            excluded: 0,
+        }
+    }
+}
+
 impl ReportSummary {
     pub fn from_findings(findings: &[Finding]) -> Self {
         let mut summary = Self {
@@ -58,6 +87,7 @@ pub struct Report {
     pub offline: bool,
     pub files_scanned: usize,
     pub incomplete: bool,
+    pub governance: Governance,
     pub summary: ReportSummary,
     pub findings: Vec<Finding>,
 }
@@ -73,6 +103,7 @@ impl Report {
             offline: true,
             files_scanned,
             incomplete: false,
+            governance: Governance::default(),
             summary: ReportSummary::from_findings(&findings),
             findings,
         }

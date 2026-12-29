@@ -1,0 +1,24 @@
+version = 1
+fail_on = "high"
+owner = "platform-security"
+service = "payments-api"
+
+# Keep test and generated content visible in reports but outside the production gate.
+exclude = ["tests/**", "examples/**", "vendor/**"]
+
+[rule_actions]
+"CRYPTO-ALG-SHA1" = "deny"
+"CRYPTO-ALG-MD5" = "deny"
+"CRYPTO-MODE-ECB" = "deny"
+"CRYPTO-TLS-VERIFY-OFF" = "deny"
+"CRYPTO-PROTO-LEGACY-TLS" = "deny"
+"CRYPTO-PQC-IDENTIFIER" = "report"
+"CRYPTO-AGILITY-HARDCODED" = "report"
+
+[[exceptions]]
+id = "EXC-2027-001"
+rule = "CRYPTO-ALG-SHA1"
+paths = ["compat/legacy-protocol/**"]
+owner = "protocol-team"
+rationale = "Required for an external compatibility boundary while migration is in progress."
+expires = "2027-12-31"

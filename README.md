@@ -1,6 +1,6 @@
 # crypto-inventory
 
-Offline cryptographic inventory and crypto-agility triage for teams preparing
+Offline cryptographic inventory and crypto change control for teams preparing
 for post-quantum migration.
 
 `crypto-inventory` answers a practical question:
@@ -21,6 +21,8 @@ post-quantum migration backlog.
 - Detect hard-coded algorithm choices that create crypto-agility debt.
 - Export deterministic JSON or SARIF for CI and GitHub Code Scanning.
 - Create a baseline so teams can fail on new findings without blocking legacy cleanup.
+- Enforce a versioned TOML policy with owners, scoped exceptions, and expiry dates.
+- Produce governance metadata that AppSec, platform, compliance, and cryptography teams can archive.
 
 ## Quick start
 
@@ -37,6 +39,8 @@ Scan a real repository:
 crypto-inventory scan ../my-service --format table
 crypto-inventory scan ../my-service --format json --output crypto-inventory.json
 crypto-inventory scan ../my-service --format sarif --output results.sarif --fail-on high
+crypto-inventory policy validate .crypto-inventory.toml
+crypto-inventory scan ../my-service --policy .crypto-inventory.toml --format json --output crypto-inventory.json
 ```
 
 Create a baseline for existing findings, then fail CI only on new findings:
@@ -45,6 +49,15 @@ Create a baseline for existing findings, then fail CI only on new findings:
 crypto-inventory baseline create ../my-service --output .crypto-inventory-baseline.json
 crypto-inventory scan ../my-service --baseline .crypto-inventory-baseline.json --fail-on high
 ```
+
+For company-wide rollout, copy `policy.example.toml` to
+`.crypto-inventory.toml`. Policies can deny rules, exclude known test paths,
+and record exceptions with an owner, rationale, and expiry date. Expired
+exceptions fail closed. The JSON report records the policy SHA-256 hash and
+governance status so the artifact can be archived as migration evidence.
+
+See [docs/company-adoption.md](docs/company-adoption.md) for the recommended
+AppSec, platform, compliance, and cryptography-owner workflow.
 
 Inspect the rule catalog:
 
@@ -72,7 +85,7 @@ crypto-inventory scan examples/demo-app --format table
 Example output:
 
 ```text
-crypto-inventory 0.1.0 | 3 files | 4 findings | 1 quantum-relevant
+crypto-inventory 0.1.0 | 3 files | 6 findings | 1 quantum-relevant
 SEVERITY  RULE                    LOCATION                  SUBJECT
 --------- ----------------------- ------------------------- -------------------------
 high      CRYPTO-ALG-SHA1        src/auth.py:1    SHA-1
@@ -93,6 +106,10 @@ info      CRYPTO-PQC-IDENTIFIER  src/auth.py:3    Post-quantum algorithm identif
 | `CRYPTO-KEY-PRIVATE-PEM` | PEM private-key material | High |
 | `CRYPTO-PQC-IDENTIFIER` | Post-quantum algorithm identifiers | Info |
 | `CRYPTO-AGILITY-HARDCODED` | Hard-coded algorithm selection | Low |
+| `CRYPTO-PUBKEY-ALGORITHM` | RSA, ECDSA, Ed25519, and DSA references | Info |
+| `CRYPTO-KEX-ALGORITHM` | Key-exchange and curve references | Info |
+| `CRYPTO-SIGNATURE-ALGORITHM` | JWT and signature algorithm references | Info |
+| `CRYPTO-CERTIFICATE-PEM` | Certificate material | Info |
 
 The scanner is intentionally transparent. Each result includes a stable rule
 ID, source location, confidence, remediation, and whether it is relevant to
@@ -108,13 +125,13 @@ name: Crypto inventory
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   crypto-inventory:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Scan cryptographic usage
         run: |

@@ -34,6 +34,12 @@ kem = "ML-KEM-768"
             .severity,
         Severity::High
     );
+    let pqc = findings
+        .iter()
+        .find(|finding| finding.rule_id == "CRYPTO-PQC-IDENTIFIER")
+        .expect("PQC finding");
+    assert_eq!(pqc.asset_type, "algorithm");
+    assert_eq!(pqc.migration_signal, "pqc");
 }
 
 #[test]

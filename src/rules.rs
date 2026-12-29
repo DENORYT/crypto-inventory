@@ -170,6 +170,70 @@ fn pattern_rules() -> &'static [PatternRule] {
                 message: "An algorithm choice appears hard-coded in a configuration or source expression.",
                 redact: false,
             },
+            PatternRule {
+                info: RuleInfo {
+                    id: "CRYPTO-PUBKEY-ALGORITHM",
+                    title: "Public-key algorithm reference",
+                    category: "algorithm_inventory",
+                    severity: Severity::Info,
+                    confidence: Confidence::Medium,
+                    rationale: "Public-key algorithms are migration surfaces that need ownership, usage, and replacement planning.",
+                    remediation: "Record whether the algorithm is used for signing, authentication, certificates, or key exchange, then assign a migration owner.",
+                    quantum_relevance: true,
+                },
+                pattern: Regex::new(r"(?i)\b(?:RSA(?:[-_ ]?\d+)?|ECDSA|Ed25519|Ed448|DSA)\b").expect("valid public-key pattern"),
+                subject: "Public-key algorithm",
+                message: "A public-key algorithm reference was found; map its cryptographic role and migration owner.",
+                redact: false,
+            },
+            PatternRule {
+                info: RuleInfo {
+                    id: "CRYPTO-KEX-ALGORITHM",
+                    title: "Key-exchange algorithm reference",
+                    category: "key_exchange_inventory",
+                    severity: Severity::Info,
+                    confidence: Confidence::Medium,
+                    rationale: "Key exchange is a priority migration surface because long-lived encrypted data can face harvest-now-decrypt-later risk.",
+                    remediation: "Record the protocol, parameter set, data lifetime, and plan for a reviewed post-quantum or hybrid migration.",
+                    quantum_relevance: true,
+                },
+                pattern: Regex::new(r"(?i)\b(?:X25519|ECDH|Diffie[-_ ]Hellman|DH[-_ ]?\d{3,4}|P[-_ ]?256|secp256k1)\b").expect("valid key-exchange pattern"),
+                subject: "Key-exchange algorithm",
+                message: "A key-exchange reference was found; connect it to a migration and data-retention decision.",
+                redact: false,
+            },
+            PatternRule {
+                info: RuleInfo {
+                    id: "CRYPTO-SIGNATURE-ALGORITHM",
+                    title: "Signature algorithm reference",
+                    category: "signature_inventory",
+                    severity: Severity::Info,
+                    confidence: Confidence::High,
+                    rationale: "Signature algorithms affect identity, software updates, certificates, and long-lived trust decisions.",
+                    remediation: "Record the signing purpose, verifier population, rotation path, and reviewed post-quantum migration option.",
+                    quantum_relevance: true,
+                },
+                pattern: Regex::new(r"(?i)\b(?:RS256|PS256|ES256|EdDSA|SHA(?:256|384|512)withRSA)\b").expect("valid signature pattern"),
+                subject: "Signature algorithm",
+                message: "A signature algorithm reference was found; record ownership and migration dependencies.",
+                redact: false,
+            },
+            PatternRule {
+                info: RuleInfo {
+                    id: "CRYPTO-CERTIFICATE-PEM",
+                    title: "Certificate material in repository",
+                    category: "certificate_inventory",
+                    severity: Severity::Info,
+                    confidence: Confidence::High,
+                    rationale: "Certificates and trust anchors are operational migration assets, even when they are not private keys.",
+                    remediation: "Record the certificate owner, issuance path, expiry, trust consumers, and post-quantum transition dependency.",
+                    quantum_relevance: true,
+                },
+                pattern: Regex::new(r"-----BEGIN CERTIFICATE-----").expect("valid certificate pattern"),
+                subject: "PEM certificate",
+                message: "Certificate material was found; include its trust and rotation context in the inventory.",
+                redact: true,
+            },
         ]
     })
 }
@@ -196,10 +260,17 @@ pub fn scan_content(path: &std::path::Path, content: &str) -> Vec<Finding> {
         for rule in pattern_rules() {
             for matched in rule.pattern.find_iter(line) {
                 let evidence = if rule.redact {
-                    "[redacted private-key material]".to_string()
+                    if rule.info.id == "CRYPTO-CERTIFICATE-PEM" {
+                        "[redacted certificate material]".to_string()
+                    } else {
+                        "[redacted private-key material]".to_string()
+                    }
                 } else {
                     redact_evidence(line, matched.start(), matched.end())
                 };
+                let (asset_type, crypto_role, migration_signal) = metadata_for(rule.info.id);
+                let fingerprint =
+                    Finding::fingerprint_for(rule.info.id, &path, rule.subject, &evidence);
 
                 findings.push(Finding {
                     rule_id: rule.info.id.to_string(),
@@ -216,6 +287,12 @@ pub fn scan_content(path: &std::path::Path, content: &str) -> Vec<Finding> {
                     message: rule.message.to_string(),
                     remediation: rule.info.remediation.to_string(),
                     quantum_relevance: rule.info.quantum_relevance,
+                    asset_type: asset_type.to_string(),
+                    crypto_role: crypto_role.to_string(),
+                    migration_signal: migration_signal.to_string(),
+                    fingerprint,
+                    policy_status: "unreviewed".to_string(),
+                    exception_id: None,
                 });
             }
         }
@@ -229,6 +306,23 @@ pub fn scan_content(path: &std::path::Path, content: &str) -> Vec<Finding> {
             && left.column == right.column
     });
     findings
+}
+
+fn metadata_for(rule_id: &str) -> (&'static str, &'static str, &'static str) {
+    match rule_id {
+        "CRYPTO-ALG-SHA1" | "CRYPTO-ALG-MD5" => ("algorithm", "hash", "legacy"),
+        "CRYPTO-MODE-ECB" => ("algorithm", "encryption", "legacy"),
+        "CRYPTO-TLS-VERIFY-OFF" | "CRYPTO-PROTO-LEGACY-TLS" => ("protocol", "transport", "legacy"),
+        "CRYPTO-RNG-INSECURE" => ("randomness", "key_material", "weakness"),
+        "CRYPTO-KEY-PRIVATE-PEM" => ("key_material", "key_storage", "secret_exposure"),
+        "CRYPTO-PQC-IDENTIFIER" => ("algorithm", "key_exchange", "pqc"),
+        "CRYPTO-AGILITY-HARDCODED" => ("configuration", "algorithm_selection", "agility"),
+        "CRYPTO-PUBKEY-ALGORITHM" => ("algorithm", "public_key", "pqc"),
+        "CRYPTO-KEX-ALGORITHM" => ("algorithm", "key_exchange", "pqc"),
+        "CRYPTO-SIGNATURE-ALGORITHM" => ("algorithm", "signature", "pqc"),
+        "CRYPTO-CERTIFICATE-PEM" => ("certificate", "trust", "pqc"),
+        _ => ("unknown", "unknown", "review"),
+    }
 }
 
 fn redact_evidence(line: &str, start: usize, end: usize) -> String {

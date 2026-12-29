@@ -1,5 +1,10 @@
 # crypto-inventory
 
+[![CI](https://img.shields.io/github/actions/workflow/status/DENORYT/crypto-inventory/ci.yml?branch=master&label=CI)](https://github.com/DENORYT/crypto-inventory/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DENORYT/crypto-inventory)](https://github.com/DENORYT/crypto-inventory/releases)
+[![License](https://img.shields.io/github/license/DENORYT/crypto-inventory)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.80%2B-orange)](https://www.rust-lang.org/)
+
 Offline cryptographic inventory and crypto change control for teams preparing
 for post-quantum migration.
 
@@ -30,8 +35,14 @@ Requires Rust 1.80 or newer.
 
 ```bash
 cargo install --git https://github.com/DENORYT/crypto-inventory --locked
+crypto-inventory demo
 crypto-inventory scan .
 ```
+
+`crypto-inventory demo` is a zero-setup scan with embedded fixtures. It gives a
+useful result before you point the tool at a real repository.
+
+For pinned binary installs, use the [latest release](https://github.com/DENORYT/crypto-inventory/releases).
 
 Scan a real repository:
 
@@ -85,7 +96,7 @@ crypto-inventory scan examples/demo-app --format table
 Example output:
 
 ```text
-crypto-inventory 0.2.2 | 3 files | 6 findings | 1 quantum-relevant
+crypto-inventory 0.2.3 | 3 files | 6 findings | 1 quantum-relevant
 SEVERITY  RULE                    LOCATION                  SUBJECT
 --------- ----------------------- ------------------------- -------------------------
 high      CRYPTO-ALG-SHA1        src/auth.py:1    SHA-1
@@ -117,7 +128,41 @@ post-quantum migration planning.
 
 ## GitHub Actions
 
-Add this job to a repository that has installed or checked out the binary:
+Use the native action when you want a pinned release with no Rust setup:
+
+```yaml
+name: Crypto inventory
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  crypto-inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: DENORYT/crypto-inventory@v0.2.3
+        with:
+          fail-on: high
+          policy: .crypto-inventory.toml
+          baseline: .crypto-inventory-baseline.json
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: crypto-inventory.sarif
+```
+
+The action downloads a release binary, runs offline, and fails the job when
+the policy or severity threshold is violated. Pin a release tag in production.
+
+You can also use the CLI directly:
 
 ```yaml
 name: Crypto inventory
@@ -146,6 +191,21 @@ jobs:
 
 For an existing repository, start with `--fail-on critical`, review the
 findings, create a baseline, and tighten the threshold as migration work lands.
+
+## Pre-commit
+
+Install the binary, then add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/DENORYT/crypto-inventory
+    rev: v0.2.3
+    hooks:
+      - id: crypto-inventory
+```
+
+The same scanner can run before commit and in CI, so developers see the same
+rule IDs and remediation guidance in both places.
 
 ## What this tool does not prove
 

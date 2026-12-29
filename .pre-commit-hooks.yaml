@@ -1,0 +1,6 @@
+- id: crypto-inventory
+  name: crypto-inventory
+  description: Scan repository cryptographic usage before commit.
+  entry: crypto-inventory scan . --fail-on high
+  language: system
+  pass_filenames: false

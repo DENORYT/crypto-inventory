@@ -57,6 +57,12 @@ enum Command {
         #[command(subcommand)]
         command: PolicyCommand,
     },
+    /// Run an embedded demo scan without needing a repository.
+    Demo {
+        /// Output format for the demo report.
+        #[arg(long, value_enum, default_value_t = OutputFormat::Table)]
+        format: OutputFormat,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -124,6 +130,7 @@ pub fn run() -> Result<i32, Box<dyn Error>> {
         Command::Rules { command } => run_rules(command),
         Command::Baseline { command } => run_baseline(command),
         Command::Policy { command } => run_policy(command),
+        Command::Demo { format } => run_demo(format.into()),
     }
 }
 
@@ -263,5 +270,29 @@ fn run_policy(command: PolicyCommand) -> Result<i32, Box<dyn Error>> {
             }
         }
     }
+    Ok(0)
+}
+
+fn run_demo(format: ReportFormat) -> Result<i32, Box<dyn Error>> {
+    let demo_files = [
+        (
+            "examples/demo-app/src/auth.py",
+            include_str!("../examples/demo-app/src/auth.py"),
+        ),
+        (
+            "examples/demo-app/src/legacy.js",
+            include_str!("../examples/demo-app/src/legacy.js"),
+        ),
+        (
+            "examples/demo-app/config/server.pem",
+            include_str!("../examples/demo-app/config/server.pem"),
+        ),
+    ];
+    let findings = demo_files
+        .iter()
+        .flat_map(|(path, content)| crypto_inventory::scan_content(path.as_ref(), content))
+        .collect();
+    let report = Report::from_findings("embedded demo", demo_files.len(), findings);
+    println!("{}", report.render(format)?);
     Ok(0)
 }

@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a reproducible scanner or report problem.
+title: "bug: "
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: v0.2.2
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, installation method, and shell.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Minimal source fixture, command, expected result, and actual result. Remove secrets.
+    validations:
+      required: true

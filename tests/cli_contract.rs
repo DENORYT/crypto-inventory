@@ -66,3 +66,17 @@ service = "identity-api"
     assert_eq!(report["governance"]["service"], "identity-api");
     assert_eq!(report["findings"][0]["policy_status"], "denied");
 }
+
+#[test]
+fn demo_command_returns_a_useful_first_result() {
+    let binary = std::env::var("CARGO_BIN_EXE_crypto-inventory").expect("binary path");
+    let output = Command::new(binary)
+        .args(["demo", "--format", "json"])
+        .output()
+        .expect("run demo");
+
+    assert_eq!(output.status.code(), Some(0));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON report");
+    assert!(report["summary"]["findings"].as_u64().unwrap_or_default() >= 3);
+    assert_eq!(report["offline"], true);
+}

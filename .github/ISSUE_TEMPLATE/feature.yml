@@ -1,0 +1,19 @@
+name: Feature request
+description: Propose a focused adoption or workflow improvement.
+title: "feature: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: User problem
+      description: Which team is blocked, and what decision should the tool help them make?
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Desired workflow
+      description: Show the command, CI step, or report a user would need.
+    validations:
+      required: true

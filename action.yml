@@ -1,0 +1,71 @@
+name: Crypto inventory
+description: Scan a repository for cryptographic usage and enforce crypto-agility policy in CI.
+author: DENORYT
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Repository path to scan.
+    required: false
+    default: .
+  version:
+    description: Release tag to run.
+    required: false
+    default: v0.2.3
+  format:
+    description: Output format (table, json, or sarif).
+    required: false
+    default: sarif
+  output:
+    description: Report output path.
+    required: false
+    default: crypto-inventory.sarif
+  fail-on:
+    description: Severity threshold for blocking CI.
+    required: false
+    default: high
+  policy:
+    description: Optional TOML policy path.
+    required: false
+    default: ""
+  baseline:
+    description: Optional baseline path.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Download crypto-inventory
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_POLICY: ${{ inputs.policy }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+      run: |
+        set -euo pipefail
+
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64) asset="linux-x86_64" ;;
+          Windows-X64) asset="windows-x86_64" ;;
+          *) echo "Unsupported runner: ${RUNNER_OS}-${RUNNER_ARCH}" >&2; exit 1 ;;
+        esac
+
+        install_dir="${RUNNER_TEMP}/crypto-inventory"
+        mkdir -p "${install_dir}"
+        curl --fail --silent --show-error --location \
+          "https://github.com/DENORYT/crypto-inventory/releases/download/${VERSION}/crypto-inventory-${asset}.tar.gz" \
+          --output "${install_dir}/crypto-inventory.tar.gz"
+        tar -xzf "${install_dir}/crypto-inventory.tar.gz" -C "${install_dir}"
+        chmod +x "${install_dir}/crypto-inventory" || true
+
+        args=(scan "${INPUT_PATH}" --format "${INPUT_FORMAT}" --output "${INPUT_OUTPUT}" --fail-on "${INPUT_FAIL_ON}")
+        if [[ -n "${INPUT_POLICY}" ]]; then args+=(--policy "${INPUT_POLICY}"); fi
+        if [[ -n "${INPUT_BASELINE}" ]]; then args+=(--baseline "${INPUT_BASELINE}"); fi
+        "${install_dir}/crypto-inventory" "${args[@]}"

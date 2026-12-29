@@ -27,10 +27,6 @@ jobs:
             os: macos-13
             target: x86_64-apple-darwin
             archive: tar.gz
-          - name: macos-aarch64
-            os: macos-14
-            target: aarch64-apple-darwin
-            archive: tar.gz
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -50,9 +46,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive \
-            -Path "target/${{ matrix.target }}/release/crypto-inventory.exe" \
-            -DestinationPath "dist/crypto-inventory-${{ matrix.name }}.zip"
+          Compress-Archive -Path "target/${{ matrix.target }}/release/crypto-inventory.exe" -DestinationPath "dist/crypto-inventory-${{ matrix.name }}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
